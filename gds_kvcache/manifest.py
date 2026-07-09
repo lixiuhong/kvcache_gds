@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import os
 
+from gds_kvcache.errors import GDSManifestError
+
 
 class RequestMeta:
     def __init__(self, num_layers, num_kv_heads, head_dim, dtype, num_tokens):
@@ -82,14 +84,28 @@ class Manifest:
 
     @classmethod
     def load(cls, path):
+        """Load a manifest from `path`.
+
+        - Missing file or empty file -> fresh empty manifest (new pool).
+        - Existing non-empty file that fails to parse -> raise (the file is
+          genuinely corrupt; silently treating it as empty would lose data).
+        - A stale `.tmp` from a crashed save is ignored and removed.
+        """
         m = cls(path)
         tmp = path + ".tmp"
-        # Prefer the committed file. A stale .tmp from a crashed save is ignored.
         if os.path.exists(path):
             with open(path) as f:
-                data = json.load(f)
-            for rid, entry in data.get("requests", {}).items():
-                m.requests[rid] = (list(entry["page_ids"]), RequestMeta.from_dict(entry["meta"]))
+                raw = f.read()
+            if raw.strip():
+                try:
+                    data = json.loads(raw)
+                except json.JSONDecodeError as e:
+                    raise GDSManifestError(
+                        f"manifest {path} is not valid JSON ({e.msg} at "
+                        f"line {e.lineno} col {e.colno}); delete it to start fresh."
+                    ) from e
+                for rid, entry in data.get("requests", {}).items():
+                    m.requests[rid] = (list(entry["page_ids"]), RequestMeta.from_dict(entry["meta"]))
         # Clean up a stale tmp if present (best-effort)
         if os.path.exists(tmp):
             try:
