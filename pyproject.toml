@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gds-kvcache"
+version = "0.1.0"
+description = "GPU-Direct-Storage KV cache offload to local NVMe, with host fallback."
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=7", "numpy>=1.24"]
+
+[project.scripts]
+gds-kvcache = "gds_kvcache.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["gds_kvcache*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
