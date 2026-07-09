@@ -72,9 +72,37 @@ if _HAS_CUFILE:
     _libcufile.cuFileBufDeregister.argtypes = [ctypes.c_void_p]
     _libcufile.cuFileBufDeregister.restype = ctypes.c_int
 
+    # Human-readable error decoding (CUfileError_t -> const char *).
+    _libcufile.cufileGetErrorString.restype = ctypes.c_char_p
+    _libcufile.cufileGetErrorString.argtypes = [ctypes.c_int]
+    _libcufile.cufileGetErrorDescription.restype = ctypes.c_char_p
+    _libcufile.cufileGetErrorDescription.argtypes = [ctypes.c_int]
+
 
 def has_cufile() -> bool:
     return _HAS_CUFILE
+
+
+def cufile_error_string(err: int) -> str:
+    """Decode a CUfileError_t to 'NAME (status=0x..) [description]'."""
+    if not _HAS_CUFILE:
+        return f"status=0x{err:x}"
+    try:
+        name = _libcufile.cufileGetErrorString(err)
+        name = name.decode() if name else None
+    except Exception:
+        name = None
+    try:
+        desc = _libcufile.cufileGetErrorDescription(err)
+        desc = desc.decode() if desc else None
+    except Exception:
+        desc = None
+    parts = [f"status=0x{err:x}"]
+    if name:
+        parts.append(name)
+    if desc:
+        parts.append(f"({desc})")
+    return " ".join(parts)
 
 
 class CuFileHandle:
@@ -103,14 +131,16 @@ class CuFileBackend:
         err = _libcufile.cuFileHandleRegister(ctypes.byref(cu_ptr), ctypes.byref(descr))
         if err != 0:
             os.close(fd)
-            raise GDSIOError(f"cuFileHandleRegister failed: status={err:#x}")
+            raise GDSIOError(f"cuFileHandleRegister failed: {cufile_error_string(err)} "
+                             f"(fd={fd}, path={path!r})")
         return CuFileHandle(fd, cu_ptr.value)
 
     def read(self, handle, file_offset, dst_ptr, size):
         n = _libcufile.cuFileRead(ctypes.c_void_p(handle.cu_handle), ctypes.c_void_p(dst_ptr),
                                   size, file_offset, 0)
         if n < 0:
-            raise GDSIOError(f"cuFileRead failed: status={n}")
+            raise GDSIOError(f"cuFileRead failed: {cufile_error_string(n)} "
+                             f"(file_offset={file_offset}, size={size})")
         if n != size:
             raise GDSIOError(f"cuFileRead short read: got {n} want {size}")
 
@@ -118,14 +148,16 @@ class CuFileBackend:
         n = _libcufile.cuFileWrite(ctypes.c_void_p(handle.cu_handle), ctypes.c_void_p(src_ptr),
                                    size, file_offset, 0)
         if n < 0:
-            raise GDSIOError(f"cuFileWrite failed: status={n}")
+            raise GDSIOError(f"cuFileWrite failed: {cufile_error_string(n)} "
+                             f"(file_offset={file_offset}, size={size})")
         if n != size:
             raise GDSIOError(f"cuFileWrite short write: wrote {n} want {size}")
 
     def register_buf(self, ptr, size):
         err = _libcufile.cuFileBufRegister(ctypes.c_void_p(ptr), size, 0)
         if err != 0:
-            raise GDSIOError(f"cuFileBufRegister failed: status={err:#x}")
+            raise GDSIOError(f"cuFileBufRegister failed: {cufile_error_string(err)} "
+                             f"(ptr=0x{ptr:x}, size={size})")
         return ("cufile", ptr, size)
 
     def deregister_buf(self, handle):
