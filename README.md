@@ -62,8 +62,8 @@ Before writing 200 GiB, verify the cuFile path works on this box: a small write
 your `nvidia-fs` version — paste the error code and we'll fix it.
 
 ```bash
-POOL=/mnt/nvme/kv/pool.bin
-MAN=/mnt/nvme/kv/manifest.json
+POOL=/nvme1n1/kv/pool.bin
+MAN=/nvme1n1/kv/manifest.json
 
 gds-kvcache write --pool $POOL --manifest $MAN \
     --size-gib 1 --layers 32 --kv-heads 8 --head-dim 128 --dtype fp16 --cufile
