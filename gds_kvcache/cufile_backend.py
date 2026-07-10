@@ -73,10 +73,19 @@ if _HAS_CUFILE:
     _libcufile.cuFileBufDeregister.restype = ctypes.c_int
 
     # Human-readable error decoding (CUfileError_t -> const char *).
-    _libcufile.cufileGetErrorString.restype = ctypes.c_char_p
-    _libcufile.cufileGetErrorString.argtypes = [ctypes.c_int]
-    _libcufile.cufileGetErrorDescription.restype = ctypes.c_char_p
-    _libcufile.cufileGetErrorDescription.argtypes = [ctypes.c_int]
+    # These symbols exist in some libcufile versions and are inline-only (absent
+    # from the .so) in others, so resolve defensively.
+    def _resolve(name, restype, *argtypes):
+        try:
+            f = getattr(_libcufile, name)
+            f.restype = restype
+            f.argtypes = list(argtypes)
+            return f
+        except (AttributeError, TypeError):
+            return None
+
+    _cufileGetErrorString = _resolve("cufileGetErrorString", ctypes.c_char_p, ctypes.c_int)
+    _cufileGetErrorDescription = _resolve("cufileGetErrorDescription", ctypes.c_char_p, ctypes.c_int)
 
 
 def has_cufile() -> bool:
@@ -84,19 +93,23 @@ def has_cufile() -> bool:
 
 
 def cufile_error_string(err: int) -> str:
-    """Decode a CUfileError_t to 'NAME (status=0x..) [description]'."""
-    if not _HAS_CUFILE:
-        return f"status=0x{err:x}"
-    try:
-        name = _libcufile.cufileGetErrorString(err)
-        name = name.decode() if name else None
-    except Exception:
-        name = None
-    try:
-        desc = _libcufile.cufileGetErrorDescription(err)
-        desc = desc.decode() if desc else None
-    except Exception:
-        desc = None
+    """Decode a CUfileError_t. Falls back to 'status=0x..' if the decoder
+    symbols aren't exported by this libcufile version."""
+    get_str = _cufileGetErrorString if _HAS_CUFILE and _cufileGetErrorString else None
+    get_desc = _cufileGetErrorDescription if _HAS_CUFILE and _cufileGetErrorDescription else None
+    name = desc = None
+    if get_str is not None:
+        try:
+            s = get_str(err)
+            name = s.decode() if s else None
+        except Exception:
+            name = None
+    if get_desc is not None:
+        try:
+            s = get_desc(err)
+            desc = s.decode() if s else None
+        except Exception:
+            desc = None
     parts = [f"status=0x{err:x}"]
     if name:
         parts.append(name)
