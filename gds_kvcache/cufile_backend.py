@@ -86,6 +86,24 @@ if _HAS_CUFILE:
 
     _cufileGetErrorString = _resolve("cufileGetErrorString", ctypes.c_char_p, ctypes.c_int)
     _cufileGetErrorDescription = _resolve("cufileGetErrorDescription", ctypes.c_char_p, ctypes.c_int)
+    # cufileInit(): initialize the cuFile library. MUST be called once before
+    # cuFileHandleRegister/BufRegister in GDS; without it, registration fails.
+    _cufileInit = _resolve("cufileInit", ctypes.c_int)
+
+_CUFILE_INIT_DONE = False
+
+
+def _ensure_cufile_init() -> None:
+    """Call cufileInit() once (idempotent)."""
+    global _CUFILE_INIT_DONE
+    if _CUFILE_INIT_DONE or not _HAS_CUFILE:
+        return
+    _CUFILE_INIT_DONE = True
+    if _cufileInit is None:
+        return  # older libcufile auto-inits; nothing to call
+    err = _cufileInit()
+    if err != 0:
+        raise GDSIOError(f"cufileInit failed: {cufile_error_string(err)}")
 
 
 def has_cufile() -> bool:
@@ -127,6 +145,10 @@ class CuFileHandle:
 
 
 class CuFileBackend:
+    def __init__(self):
+        # cuFile library must be initialized before any handle/buf registration.
+        _ensure_cufile_init()
+
     def open(self, path: str):
         if not _HAS_CUFILE:
             raise GDSIOError("libcufile.so not available; cannot use CuFileBackend")
