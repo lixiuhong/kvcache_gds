@@ -4,7 +4,7 @@
 //
 // Build:  make bench_read
 // Run example:
-//   ./bench_read --pool /nvme1n1/kv/pool.bin --size-gib 200 \
+//   ./bench_read --pool /nvme1n1/kv/pool.bin --size-gib 200
 //       --layers 32 --kv-heads 8 --head-dim 128 --dtype fp16 --verify --repeat 3
 //   # random-read sample 10 GiB:
 //   ./bench_read --pool ... --shuffle --max-gib 10 --repeat 3

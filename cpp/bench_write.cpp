@@ -4,7 +4,7 @@
 //
 // Build:  make bench_write   (g++ + -lcudart -lcufile, no nvcc needed)
 // Run example:
-//   ./bench_write --pool /nvme1n1/kv/pool.bin --size-gib 200 \
+//   ./bench_write --pool /nvme1n1/kv/pool.bin --size-gib 200
 //       --layers 32 --kv-heads 8 --head-dim 128 --dtype fp16
 //   # tiny sanity check:
 //   ./bench_write --size-gib 1 --layers 2 --kv-heads 4 --head-dim 128
