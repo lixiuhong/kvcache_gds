@@ -9,3 +9,7 @@ build/
 pool.bin
 manifest.json
 *.tmp
+
+# cpp build artifacts
+cpp/bench_write
+cpp/bench_read
