@@ -119,6 +119,42 @@ are in the header verbatim, so C++ compiles against the real types — no ABI
 guessing. If your CUDA/GDS version differs, the compiler points at the exact
 line to fix (most likely the `type` macro or `handle` union member).
 
+## Decoding a cuFile error code
+
+cuFile errors are `CUFILEOP_BASE_ERR + N` (base = 5000 = 0x1388 on this version).
+`decode_err` prints each `CU_FILE_*` enum's numeric value so a status code
+matches its name:
+
+```bash
+make CUDA_HOME=... decode_err && ./decode_err
+# find the line whose value equals your status; e.g. 0x1390 (5008) = base+8
+# = CU_FILE_IO_NOT_SUPPORTED
+```
+
+## Troubleshooting: `cuFileHandleRegister failed: status=0x1390`
+
+`0x1390` = `CU_FILE_IO_NOT_SUPPORTED` ("GPUDirect Storage not supported on
+current file"). Everything else checks out (`nvidia_fs` loaded, `/dev/nvidia-fs0`
+present, GPU buffer registered) — the rejection is about the **backing NVMe
+device's LBA format**. GDS direct requires the device **logical block size = 4096**;
+a 512-byte LBA namespace is rejected.
+
+Check:
+```bash
+cat /sys/block/nvmeXnY/queue/logical_block_size    # must be 4096 for GDS direct
+```
+If it's 512, reformat the namespace to 4K LBA (**destructive — wipes the disk**):
+```bash
+sudo nvme id-ns /dev/nvmeXnY | grep -iE 'lbaf|in use'   # find the 4096 lbaf index
+sudo nvme format /dev/nvmeXnY --lbaf=<that index>        # wipes data
+sudo partprobe /dev/nvmeXnY
+cat /sys/block/nvmeXnY/queue/logical_block_size          # should now be 4096
+sudo mkfs.ext4 /dev/nvmeXnY && sudo mount /dev/nvmeXnY /mnt/...
+```
+Fallback if the disk can't be reformatted: `/etc/cufile.json` with
+`"allow_compat_mode": true` routes I/O through host pinned memory (works, but
+the measured bandwidth is the host-bounce path, **not true GDS direct**).
+
 ## v1 limits
 
 - Whole-page I/O (one cuFileRead/Write per page); async batch
