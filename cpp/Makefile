@@ -9,7 +9,7 @@ CXXFLAGS ?= -O2 -std=c++17 -Wall -I$(CUDA_HOME)/include -I.
 LDFLAGS   = -L$(CUDA_HOME)/lib64 -Wl,-rpath,$(CUDA_HOME)/lib64 -Wl,-rpath,'$$ORIGIN'
 LDLIBS    = $(LDFLAGS) -lcudart -lcufile
 
-BINS = bench_write bench_read
+BINS = bench_write bench_read decode_err
 
 all: $(BINS)
 
@@ -18,6 +18,9 @@ bench_write: bench_write.cpp cufile_bench.h
 
 bench_read: bench_read.cpp cufile_bench.h
 	$(CXX) $(CXXFLAGS) -o $@ bench_read.cpp $(LDLIBS)
+
+decode_err: decode_err.cpp
+	$(CXX) $(CXXFLAGS) -o $@ decode_err.cpp $(LDLIBS)
 
 clean:
 	rm -f $(BINS)
