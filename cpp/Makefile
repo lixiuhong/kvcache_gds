@@ -4,7 +4,10 @@
 CUDA_HOME ?= /usr/local/cuda
 CXX      ?= g++
 CXXFLAGS ?= -O2 -std=c++17 -Wall -I$(CUDA_HOME)/include -I.
-LDLIBS    = -L$(CUDA_HOME)/lib64 -lcudart -lcufile
+# -Wl,-rpath bakes the CUDA lib dir into the binary so LD_LIBRARY_PATH isn't
+# needed at run time; -Wl,-rpath,'$ORIGIN' lets you ship the .so next to the bin.
+LDFLAGS   = -L$(CUDA_HOME)/lib64 -Wl,-rpath,$(CUDA_HOME)/lib64 -Wl,-rpath,'$$ORIGIN'
+LDLIBS    = $(LDFLAGS) -lcudart -lcufile
 
 BINS = bench_write bench_read
 
