@@ -94,17 +94,30 @@ Default config: 32 layers / 8 KV heads / head_dim 128 / fp16 → page = 8 MiB,
     --shuffle --max-gib 10 --repeat 3
 ```
 
-## cuFile descr struct note
+## cuFile API notes (this header version)
 
-`cufile_bench.h` registers the handle with:
+Verified against `cufile.h` shipping with CUDA 12.9 (cuFile GDS). The registration
+and error handling use these exact types:
+
 ```c
-desc.type = CU_FILE_TYPE_FS;
-desc.handle.fs.fd = fd;
+// init: no cufileInit() in this version; use cuFileDriverOpen()
+CUfileError_t cuFileDriverOpen(void);
+
+// handle registration
+CUfileDescr_t desc; memset(&desc, 0, sizeof(desc));
+desc.type = CU_FILE_HANDLE_TYPE_OPAQUE_FD;   // = 1, Linux fd
+desc.handle.fd = fd;                          // union { int fd; void *handle; }
+cuFileHandleRegister(&fh, &desc);
+
+// error checking: CUfileError_t is a struct, not an int
+//   struct CUfileError { CUfileOpError err; CUresult cu_err; };
+// success: e.err == CU_FILE_SUCCESS
 ```
-This matches the standard `cufile_api.h`. If your header version renamed the union
-member (e.g. `desc.handle.fd` without the `.fs`), the compiler will point at the
-exact line — change that one field. (C++ uses the header's real types, so unlike
-ctypes there's no ABI guessing — it either compiles or tells you the fix.)
+
+`cuFileRead`/`cuFileWrite` return `ssize_t` (>=0 bytes, negative on error). These
+are in the header verbatim, so C++ compiles against the real types — no ABI
+guessing. If your CUDA/GDS version differs, the compiler points at the exact
+line to fix (most likely the `type` macro or `handle` union member).
 
 ## v1 limits
 

@@ -99,6 +99,12 @@ struct GpuBuffer {
     GpuBuffer& operator=(const GpuBuffer&) = delete;
 };
 
+// ---------- cuFile error helpers ----------
+// CUfileError_t is a struct { CUfileOpError err; CUresult cu_err; } in this
+// header version; success == CU_FILE_SUCCESS.
+inline bool cufile_ok(const CUfileError_t& e) { return e.err == CU_FILE_SUCCESS; }
+inline int cufile_code(const CUfileError_t& e) { return (int)e.err; }
+
 // ---------- cuFile handle RAII ----------
 struct CuFile {
     CUfileHandle_t fh = nullptr;
@@ -109,12 +115,13 @@ struct CuFile {
         if (fd < 0) throw GpuError("open " + path + ": " + std::strerror(errno));
         CUfileDescr_t desc;
         std::memset(&desc, 0, sizeof(desc));
-        desc.type = CU_FILE_TYPE_FS;          // regular filesystem path
-        desc.handle.fs.fd = fd;               // see note in README if your header renames this
+        desc.type = CU_FILE_HANDLE_TYPE_OPAQUE_FD;
+        desc.handle.fd = fd;
         CUfileError_t e = cuFileHandleRegister(&fh, &desc);
-        if (e != 0) {
+        if (!cufile_ok(e)) {
             ::close(fd); fd = -1;
-            throw GpuError("cuFileHandleRegister failed: status=" + hex_code((int64_t)e));
+            throw GpuError("cuFileHandleRegister failed: status=" + hex_code((int64_t)cufile_code(e)) +
+                          " (path=" + path + ")");
         }
     }
     ~CuFile() {
@@ -125,14 +132,17 @@ struct CuFile {
 };
 
 inline void cufile_init_once() {
-    CUfileError_t e = cufileInit();
-    if (e != 0) throw GpuError("cufileInit failed: status=" + hex_code((int64_t)e));
+    // cuFileDriverOpen initializes the GDS driver (this header has no cufileInit).
+    CUfileError_t e = cuFileDriverOpen();
+    if (!cufile_ok(e) && e.err != CU_FILE_DRIVER_ALREADY_OPEN)
+        throw GpuError("cuFileDriverOpen failed: status=" + hex_code((int64_t)cufile_code(e)));
 }
 
 inline void register_buf(void* ptr, size_t size) {
     CUfileError_t e = cuFileBufRegister(ptr, size, 0);
-    if (e != 0) throw GpuError("cuFileBufRegister failed: status=" + hex_code((int64_t)e) +
-                               " (ptr=" + hex_code((int64_t)(uintptr_t)ptr) + ")");
+    if (!cufile_ok(e)) throw GpuError("cuFileBufRegister failed: status=" +
+                                      hex_code((int64_t)cufile_code(e)) +
+                                      " (ptr=" + hex_code((int64_t)(uintptr_t)ptr) + ")");
 }
 inline void deregister_buf(void* ptr) { cuFileBufDeregister(ptr); }
 
