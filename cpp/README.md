@@ -83,8 +83,27 @@ Default config: 32 layers / 8 KV heads / head_dim 128 / fp16 → page = 8 MiB,
 
 ```bash
 ./bench_read --pool $POOL --size-gib 200 \
-    --layers 32 --kv-heads 8 --head-dim 128 --dtype fp16 --verify --repeat 3
+    --layers 32 --kv-heads 8 --head-dim 128 --dtype fp16 --verify --repeat 3 --threads 16
 ```
+
+### Concurrency: sweep `--threads`
+
+Single-threaded sync cuFile (QD=1) tops out around the device's single-stream
+limit (~3 GiB/s here). Both bench_write and bench_read take `--threads N` (default
+8): each thread has its own registered GPU buffer and issues concurrent sync
+`cuFileRead`/`cuFileWrite` calls, raising NVMe queue depth. Sweep to find the
+sweet spot:
+
+```bash
+for T in 1 2 4 8 16 32; do
+  echo "=== threads=$T ==="
+  ./bench_read --pool $POOL --size-gib 8 --layers 32 --kv-heads 8 --head-dim 128 --threads $T
+done
+```
+
+Read is the clean concurrent number (no host fill in the hot path). Write wall BW
+includes the per-page host→GPU fill, so it scales less than read; the read number
+is the headline GDS-direct figure.
 
 ### Step 4 — random-read sample (optional)
 

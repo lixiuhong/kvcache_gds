@@ -97,6 +97,18 @@ struct GpuBuffer {
     ~GpuBuffer() { if (base) cudaFree(base); }
     GpuBuffer(const GpuBuffer&) = delete;
     GpuBuffer& operator=(const GpuBuffer&) = delete;
+    // move: so we can hold them in std::vector for per-thread buffers
+    GpuBuffer(GpuBuffer&& o) noexcept : base(o.base), ptr(o.ptr), size(o.size) {
+        o.base = nullptr; o.ptr = nullptr; o.size = 0;
+    }
+    GpuBuffer& operator=(GpuBuffer&& o) noexcept {
+        if (this != &o) {
+            if (base) cudaFree(base);
+            base = o.base; ptr = o.ptr; size = o.size;
+            o.base = nullptr; o.ptr = nullptr; o.size = 0;
+        }
+        return *this;
+    }
 };
 
 // ---------- cuFile error helpers ----------
